@@ -1,40 +1,31 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# ProComfort HVAC
 
-## Getting Started
+Website for ProComfort HVAC, a heating and cooling company in Denver, Colorado. Five pages: Home, Heating, Cooling, Maintenance Club and Book a visit. The customer app (ProComfort Home) is a single file served at `/app`.
 
-First, run the development server:
+## Stack
+
+- Next.js 15.5 (Pages Router) and React 19
+- Tailwind CSS 3.4 (base styles only) with hand-written CSS in `styles/globals.css`
+- Fonts are self-hosted from `fonts/` through `next/font/local` (Bricolage Grotesque, Figtree, DM Mono)
+- No animation library: the opening, the thermostat dial and all reveals are plain CSS and small effects
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
+npm run build    # production build
+npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Structure
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+- `pages/` the five pages, `_app.js` (layout, fonts, opening) and `_document.js` (meta, schema)
+- `components/` navigation, footer, opening, thermostat hero dial, calculators, booking flow, map
+- `lib/site.js` phone, copy data, cities and service lists
+- `public/images/` photos (webp), `public/app/index.html` the customer app
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
+## Notes
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
-
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+- The opening plays once per browser session and is skipped when the visitor prefers reduced motion.
+- Booking is a front-end demo: the request is confirmed on screen and kept in the browser only.
