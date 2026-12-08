@@ -323,7 +323,47 @@ Core.boot=function(cfg){
   document.addEventListener("keydown",function(e){if(e.key==="Escape")Core.closeSheet()});
 };
 })();
-</script><script>(function(){
+</script><script>/* promo store shared by the office app and the customer app of one business (same origin) */
+var PromoLib=(function(){
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function endsOn(p){var d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+p.day0+p.days);return MON[d.getMonth()]+" "+d.getDate()}
+function label(p){return p.type==="pct"?p.val+"% off":p.type==="flat"?"$"+p.val+" flat":"Free"}
+function build(n){
+ var t=String(n.t||"").trim(),d=String(n.d||"").trim(),v=Math.round(+n.val||0);
+ if(t.length<3)return{err:"Give the promo a title first."};
+ if(n.type!=="free"&&v<=0)return{err:n.type==="pct"?"Enter a percentage.":"Enter a price."};
+ if(n.type==="pct"&&v>60)return{err:"Keep the discount at 60% or less."};
+ return{p:{id:"p"+Date.now().toString(36),t:t,d:d||"Ask us about it on your next visit.",type:n.type,val:n.type==="free"?0:v,aud:n.aud,day0:0,days:n.days,st:"live"}}}
+function make(key,seedFn){
+ var mem=null;
+ function fresh(){return{v:1,promos:seedFn(),claims:{}}}
+ function load(){var r=null;try{r=JSON.parse(localStorage.getItem(key)||"null")}catch(e){}
+  if(r&&r.v===1&&Array.isArray(r.promos)&&r.claims)return r;return mem||fresh()}
+ function save(o){mem=o;try{localStorage.setItem(key,JSON.stringify(o))}catch(e){}}
+ function reset(){mem=null;try{localStorage.removeItem(key)}catch(e){}}
+ function watch(fn){window.addEventListener("storage",function(e){if(e.key===key||e.key===null){if(e.newValue==null)mem=null;fn()}})}
+ function open(p){return p.st==="live"&&p.day0+p.days>0}
+ function add(p){var o=load();o.promos.push(p);save(o)}
+ function setState(id,st){var o=load();o.promos.forEach(function(p){if(p.id===id)p.st=st});save(o)}
+ function claim(id,who){var o=load(),a=o.claims[id]||(o.claims[id]=[]);if(!a.some(function(c){return c.id===who.id}))a.push(who);save(o)}
+ function claimed(id,uid){return(load().claims[id]||[]).some(function(c){return c.id===uid})}
+ function count(o){var n=0;Object.keys(o.claims).forEach(function(k){n+=o.claims[k].length});return n}
+ return{load:load,save:save,reset:reset,watch:watch,open:open,add:add,setState:setState,claim:claim,claimed:claimed,count:count}}
+var seeds={
+ pc:function(){return[
+  {id:"p1",t:"Wi-Fi thermostat, installed",d:"Parts and labor for a flat price, with a 10-minute walkthrough.",type:"flat",val:149,aud:"club",day0:-5,days:26,st:"live"},
+  {id:"p2",t:"Free duct leak check",d:"We check the main trunk and the first four vents at your next visit.",type:"free",val:0,aud:"priority",day0:-2,days:42,st:"live"},
+  {id:"p3",t:"Upgrade to Priority and save",d:"15% off your first year on the Priority plan.",type:"pct",val:15,aud:"essential",day0:-8,days:21,st:"live"}]},
+ sf:function(){return[
+  {id:"p1",t:"Water heater flush, flat price",d:"Flush, anode check and pressure test in one visit.",type:"flat",val:149,aud:"all",day0:-4,days:24,st:"live"},
+  {id:"p2",t:"Free leak sensor battery check",d:"Add it to your next visit and we test every sensor in the house.",type:"free",val:0,aud:"basic",day0:-1,days:40,st:"live"},
+  {id:"p3",t:"Free water softener check",d:"A thank you for our Plus members. We check salt, valve and hardness.",type:"free",val:0,aud:"plus",day0:-6,days:30,st:"live"}]}};
+var aud={
+ pc:{club:"All Club members",priority:"Priority members",essential:"Essential members"},
+ sf:{all:"All members",basic:"Basic Flow members",plus:"Plus Flow members"}};
+return{make:make,build:build,label:label,endsOn:endsOn,seeds:seeds,aud:aud}})();
+
+(function(){
 var esc=Core.esc,root=document.getElementById("app"),doc=document.documentElement;
 function ic(p,w){return '<svg width="'+(w||20)+'" height="'+(w||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'}
 var I={
@@ -371,6 +411,7 @@ var EQ=[
  {id:"tst",n:"Smart thermostat",sub:"Wi-Fi, seven-day schedule",ico:"dial",age:3,life:10,warr:5,m:"",where:"Hallway",ls:"Oct",kv:[["Type","Wi-Fi, seven-day schedule"],["Wiring","Common wire, tested"],["Location","Hallway, first floor"]],tip:"Set a schedule that eases down 4 to 6 degrees overnight. That alone is worth about 8% on a winter gas bill."}];
 function eqBy(id){return EQ.filter(function(e){return e.id===id})[0]}
 var S,tm=[];
+var ME={id:"PC-4821",n:"Morgan Ellis",a:"1418 Larkspur Way"},AUD=PromoLib.aud.pc,PRO=PromoLib.make("pc-demo-promos-v1",PromoLib.seeds.pc);
 function seed(){var m=NOW.getMonth(),mode=(m>=9||m<=3)?"heat":"cool",rn=new Date(YR,3,14);if(rn<=NOW)rn=new Date(YR+1,3,14);while(rn.getDay()===0||rn.getDay()===6)rn.setDate(rn.getDate()+1);
  return{tab:"home",mode:mode,sp:{heat:70,cool:74},indoor:mode==="heat"?68:78,plan:"priority",renew:dAgo(-88),auto:true,
   fil:{age:56,every:90,rem:true,ch:"Text"},up:[{id:"u1",what:"Spring AC tune-up",sys:"AC",d:rn,win:"8 to 11 AM",auto:true}],
@@ -379,7 +420,7 @@ function seed(){var m=NOW.getMonth(),mode=(m>=9||m<=3)?"heat":"cool",rn=new Date
    {id:"PC-1987",d:dAgo(54),t:"Fall furnace tune-up",who:"Dana K.",type:"tune",lines:[["21-point furnace tune-up",129],["Club visit, included",-129]],disc:0,ah:0,paid:true,sv:{tune:129}},
    {id:"PC-1764",d:dAgo(234),t:"Spring AC tune-up",who:"Marcus T.",type:"tune",lines:[["21-point AC tune-up",129],["Club visit, included",-129]],disc:0,ah:0,paid:true,sv:{tune:129}},
    {id:"PC-1602",d:dAgo(309),t:"Furnace igniter, after hours",who:"Dana K.",type:"repair",lines:[["Hot surface igniter and labor",219],["After-hours fee",95],["Priority: after-hours fee waived",-95]],disc:33,ah:95,paid:true,sv:{disc:33,ah:95}}],
-  job:null,nid:2042,cnt:{},hf:"all",sch:null,req:null,pay:{id:null,m:0},nt:{arrive:true,fil:true},booking:readBooking(),seenEco:false}}
+  job:null,nid:2042,cnt:{},hf:"all",sch:null,req:null,pay:{id:null,m:0},nt:{arrive:true,fil:true,promo:true},booking:readBooking(),seenEco:false}}
 function readBooking(){try{var r=JSON.parse(localStorage.getItem("pc-booking")||"null");if(r&&r.ref)return r}catch(e){}return null}
 function init(){tm.forEach(clearTimeout);tm=[];S=seed();doc.setAttribute("data-mode",S.mode)}
 function plan(){return PLANS[S.plan]}
@@ -424,6 +465,8 @@ function bkTile(){var b=S.booking;if(!b)return"";var N={heating:"Heating problem
  return'<div class="glass tile bk"><div class="hrow"><h3 class="grow">Your online request</h3><span class="chip ok">Received</span></div><div style="font-size:14px"><span class="ref">'+esc(String(b.ref))+'</span> &middot; '+esc(N[b.need]||"Service")+' &middot; '+esc(U[b.urgency]||"")+'</div><div class="sm" style="margin-top:4px">'+esc(b.name?String(b.name).split(" ")[0]+", we":"We")+' will call to confirm your window. Nothing else to do.</div></div>'}
 function eqMini(e){var u=e.age/e.life,lab=u<.5?"Young":u<.8?"Prime":"Plan ahead",cls=u<.5?"ok":u<.8?"":"warn";
  return'<div class="glass tap eq'+(e.m===S.mode?" hot":"")+'" data-a="eqd" data-id="'+e.id+'"><div class="top"><div class="ei">'+ic(I[e.ico],22)+'</div><div class="grow"><b>'+e.n+'</b><small>'+e.age+' years old, installed '+(YR-e.age)+'</small></div><span class="chip '+cls+'">'+lab+'</span></div></div>'}
+function offersTile(){if(!S.nt.promo)return"";var L=PRO.load().promos.filter(function(p){return PRO.open(p)&&(p.aud==="club"||p.aud===S.plan)});if(!L.length)return"";
+ return'<div class="eyebrow" style="margin:6px 4px -4px">Offers for you</div>'+L.map(function(p){var c=PRO.claimed(p.id,ME.id);return'<div class="glass tile offer"><div class="hrow"><h3 class="grow">'+esc(p.t)+'</h3><span class="chip acc">'+esc(PromoLib.label(p))+'</span></div><div class="sm">'+esc(p.d)+'</div><div class="sm" style="margin-top:6px;opacity:.85">Until '+PromoLib.endsOn(p)+' &middot; '+AUD[p.aud]+'</div><div class="acts">'+(c?'<span class="chip ok">Claimed. We add it to your next visit.</span>':'<button class="btn p s" data-a="pclaim" data-id="'+p.id+'">Claim this offer</button>')+'</div></div>'}).join("")}
 function vHome(){var sp=S.sp[S.mode],j=S.job;
  var dial='<div class="glass dialcard"><div class="dialwrap"><svg id="dialsvg" viewBox="14 16 272 236" role="slider" aria-label="Thermostat setting" aria-valuemin="'+TMIN+'" aria-valuemax="'+TMAX+'" aria-valuenow="'+sp+'" tabindex="0"><g id="dial">'+dialInner()+'</g></svg></div>'
   +'<div class="dctl"><button class="rb" data-a="sp" data-d="-1" aria-label="Lower">&minus;</button><button class="rb" data-a="sp" data-d="1" aria-label="Raise">+</button></div>'
@@ -431,7 +474,7 @@ function vHome(){var sp=S.sp[S.mode],j=S.job;
  var trk=j&&j.stage!=="done"?'<div class="glass tap mini" data-a="tab" data-v="svc"><div class="av">'+j.tech.i+'</div><div class="ct"><b id="hm-t">'+jobLine(j)+'</b><small>'+esc(j.iss.n)+'</small><div class="gau"><i id="hm-b" style="width:'+Math.round(jobProg(j)*100)+'%"></i></div></div></div>':"";
  var help=j?"":'<div class="glass help"><div class="hi">'+ic(I.wrench,24)+'</div><p><b>Something not right?</b>Request a technician and follow the truck on a map, like a ride.</p><button class="btn p s" data-a="req">Request</button></div>';
  var left='<div class="col">'+trk+dial+'</div>';
- var right='<div class="col">'+help+bkTile()+'<div class="glass tile">'+filTile()+'</div>'+visitTile()+'<div class="list">'+EQ.slice(0,2).map(eqMini).join("")+'</div></div>';
+ var right='<div class="col">'+help+bkTile()+offersTile()+'<div class="glass tile">'+filTile()+'</div>'+visitTile()+'<div class="list">'+EQ.slice(0,2).map(eqMini).join("")+'</div></div>';
  return'<div class="greet"><div class="eyebrow">'+(S.mode==="heat"?"Heating season":"Cooling season")+'</div><h1>'+hello()+', Morgan</h1><div class="chips"><span class="chip">'+ic(I.pin,13)+' 1418 Larkspur Way, Denver</span><span class="chip acc">'+plan().n+' member</span></div></div><div class="grid two" style="margin-top:12px">'+left+right+'</div>'}
 function eqCard(e){var u=e.age/e.life,yrW=YR-e.age+e.warr,left=yrW-YR,wp=Math.min(1,e.age/e.warr),exp=left<0,soon=left>=0&&left<=1;
  var wtxt=exp?"Parts warranty ended "+yrW:"Parts warranty until "+yrW+", "+left+(left===1?" year":" years")+" left";
@@ -493,7 +536,7 @@ function vClub(){var p=plan(),sv=saved(),anim=!S.cnt.club;S.cnt.club=1;var ratio
  var up=S.plan==="essential",pl='<div class="pls">'+["essential","priority"].map(function(k){var q=PLANS[k],cur=S.plan===k;return'<div class="glass pl2'+(cur?" cur":"")+'">'+(cur?'<span class="cc">Your plan</span>':"")+'<b>'+q.n+'</b><div class="pp">$'+q.yr+' a year</div><ul>'+q.perks.map(function(x){return'<li>'+x+'</li>'}).join("")+'</ul>'+(cur?"":'<button class="btn s'+(k==="priority"?" p":"")+'" data-a="planopen">'+(k==="priority"?"Upgrade":"Switch")+'</button>')+'</div>'}).join("")+'</div>';
  var rn='<div class="glass tile"><div class="sw2"><div><b>Renews '+fd(S.renew)+(S.renew.getFullYear()!==YR?", "+S.renew.getFullYear():"")+'</b><small>'+m0(p.yr)+' for the year, billed once</small></div></div><div class="sw2"><div><b>Auto-renew</b><small>'+(S.auto?"On. We will email you 10 days before.":"Off. Your visits end on the renewal date.")+'</small></div><button class="sw '+(S.auto?"on":"")+'" data-a="auto" aria-label="Auto-renew"></button></div></div>';
  return'<div class="ttl"><div class="grow"><h1>Maintenance Club</h1><small>Two tune-ups a year, lower repair prices and first call when it counts.</small></div></div><div class="grid two"><div class="col">'+card+svc+tl+'</div><div class="col">'+pl+rn+'</div></div>'}
-function vSet(){var n=S.nt;return'<div style="max-width:620px;margin-top:12px"><h1>Settings</h1><div style="height:10px"></div><div class="glass tile" style="margin-bottom:12px"><h3 style="margin-bottom:4px">Notifications</h3><div class="sw2"><div><b>Technician alerts</b><small>On the way, arrived, finished</small></div><button class="sw '+(n.arrive?"on":"")+'" data-a="nset" data-v="arrive" aria-label="Technician alerts"></button></div><div class="sw2"><div><b>Filter reminders</b><small>Five days before it is due</small></div><button class="sw '+(S.fil.rem?"on":"")+'" data-a="frem" aria-label="Filter reminders"></button></div></div>'+Core.settingsHTML()
+function vSet(){var n=S.nt;return'<div style="max-width:620px;margin-top:12px"><h1>Settings</h1><div style="height:10px"></div><div class="glass tile" style="margin-bottom:12px"><h3 style="margin-bottom:4px">Notifications</h3><div class="sw2"><div><b>Technician alerts</b><small>On the way, arrived, finished</small></div><button class="sw '+(n.arrive?"on":"")+'" data-a="nset" data-v="arrive" aria-label="Technician alerts"></button></div><div class="sw2"><div><b>Filter reminders</b><small>Five days before it is due</small></div><button class="sw '+(S.fil.rem?"on":"")+'" data-a="frem" aria-label="Filter reminders"></button></div><div class="sw2"><div><b>Offers from ProComfort</b><small>Shown on your home screen</small></div><button class="sw '+(n.promo?"on":"")+'" data-a="nset" data-v="promo" aria-label="Offers from ProComfort"></button></div></div>'+Core.settingsHTML()
  +'<div class="glass tile" style="margin-bottom:12px"><h3 style="margin-bottom:4px">About this app</h3><div class="sm" style="margin-bottom:12px">ProComfort Home runs on sample data for a fictional homeowner. Nothing you do here books a real visit or takes a real payment.</div><div class="acts" style="margin-top:0"><button class="btn" data-a="reset">Reset sample data</button>'+(location.pathname.indexOf("/app")===0?'<a class="btn" href="/" style="text-decoration:none">Back to the website</a>':"")+'</div></div></div>'}
 /* ---------- shell ---------- */
 var NAV=[["home","Home",I.home],["eq","Equipment",I.eq],["svc","Service",I.truck],["club","Club",I.card]];
@@ -571,7 +614,8 @@ Core.on(function(a,el){var id=el.getAttribute("data-id"),v=el.getAttribute("data
  case"planset":S.plan=S.plan==="essential"?"priority":"essential";Core.closeSheet();render();toast("You are on "+plan().n+" now.");break;
  case"auto":S.auto=!S.auto;render();break;
  case"nset":S.nt[v]=!S.nt[v];render();break;
- case"reset":var t0=S.tab;init();S.tab=t0;render();toast("Sample data reset");break;
+ case"pclaim":PRO.claim(id,{id:ME.id,n:ME.n,a:ME.a,plan:S.plan});render();toast("Claimed. We add it to your next visit.");break;
+ case"reset":var t0=S.tab;PRO.reset();init();S.tab=t0;render();toast("Sample data reset");break;
  }});
 function payNow(btn,id){var h=S.hist.filter(function(x){return x.id===id})[0];if(!h)return;btn.innerHTML='<span class="spin"></span> Processing...';btn.setAttribute("disabled","");
  tm.push(setTimeout(function(){h.paid=true;S.pay.id=null;Core.closeSheet();render();toast("Paid "+m2(invTotal(h))+". Receipt emailed.")},1100))}
@@ -629,6 +673,7 @@ function sweepPaint(g,W,H,cv,p,t){if(cv<=0)return;var base=H*(1-cv*1.08),amp=14*
  var fg=g.createLinearGradient(0,0,0,Math.max(1,base));fg.addColorStop(0,"rgba(159,216,232,"+(.55*cv)+")");fg.addColorStop(1,"rgba(159,216,232,0)");g.fillStyle=fg;g.fillRect(0,0,W,Math.max(0,base));
  for(var i=0;i<26;i++){var bx=((i*97.3)%W),by=H-((t*80+i*47)%(H+40)),r=1.5+(i%4)*.7;if(by>base+8){g.fillStyle="rgba(255,236,210,.7)";g.beginPath();g.arc(bx+Math.sin(t*3+i)*6,by,r,0,6.283);g.fill()}else if(by<base-8&&by>0){g.fillStyle="rgba(255,255,255,"+(.55*cv)+")";g.beginPath();g.arc(bx+Math.sin(t*2+i)*8,by,r,0,6.283);g.fill()}}}
 init();motion();render();
+PRO.watch(function(){if(S&&S.tab==="home"&&!Core.sheetOpen())render()});
 Core.boot({intro:{paint:introPaint,label:"ProComfort Home",dur:2800},capsule:{label:"A new version is ready. Tap to set it to 72°.",paint:capPaint,sweep:{paint:sweepPaint,msg:"SETTING THE NEW VERSION TO 72°",bg:"#5a2f17",dur:2600},refresh:function(){var t=S.tab,m=S.mode;init();S.tab=t;S.mode=m;S.indoor=m==="heat"?68:78;motion();render()}},bottomOffset:96});
 })();
 </script></body></html>

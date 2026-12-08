@@ -322,7 +322,47 @@ Core.boot=function(cfg){
   document.addEventListener("keydown",function(e){if(e.key==="Escape")Core.closeSheet()});
 };
 })();
-</script><script>(function(){
+</script><script>/* promo store shared by the office app and the customer app of one business (same origin) */
+var PromoLib=(function(){
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function endsOn(p){var d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+p.day0+p.days);return MON[d.getMonth()]+" "+d.getDate()}
+function label(p){return p.type==="pct"?p.val+"% off":p.type==="flat"?"$"+p.val+" flat":"Free"}
+function build(n){
+ var t=String(n.t||"").trim(),d=String(n.d||"").trim(),v=Math.round(+n.val||0);
+ if(t.length<3)return{err:"Give the promo a title first."};
+ if(n.type!=="free"&&v<=0)return{err:n.type==="pct"?"Enter a percentage.":"Enter a price."};
+ if(n.type==="pct"&&v>60)return{err:"Keep the discount at 60% or less."};
+ return{p:{id:"p"+Date.now().toString(36),t:t,d:d||"Ask us about it on your next visit.",type:n.type,val:n.type==="free"?0:v,aud:n.aud,day0:0,days:n.days,st:"live"}}}
+function make(key,seedFn){
+ var mem=null;
+ function fresh(){return{v:1,promos:seedFn(),claims:{}}}
+ function load(){var r=null;try{r=JSON.parse(localStorage.getItem(key)||"null")}catch(e){}
+  if(r&&r.v===1&&Array.isArray(r.promos)&&r.claims)return r;return mem||fresh()}
+ function save(o){mem=o;try{localStorage.setItem(key,JSON.stringify(o))}catch(e){}}
+ function reset(){mem=null;try{localStorage.removeItem(key)}catch(e){}}
+ function watch(fn){window.addEventListener("storage",function(e){if(e.key===key||e.key===null){if(e.newValue==null)mem=null;fn()}})}
+ function open(p){return p.st==="live"&&p.day0+p.days>0}
+ function add(p){var o=load();o.promos.push(p);save(o)}
+ function setState(id,st){var o=load();o.promos.forEach(function(p){if(p.id===id)p.st=st});save(o)}
+ function claim(id,who){var o=load(),a=o.claims[id]||(o.claims[id]=[]);if(!a.some(function(c){return c.id===who.id}))a.push(who);save(o)}
+ function claimed(id,uid){return(load().claims[id]||[]).some(function(c){return c.id===uid})}
+ function count(o){var n=0;Object.keys(o.claims).forEach(function(k){n+=o.claims[k].length});return n}
+ return{load:load,save:save,reset:reset,watch:watch,open:open,add:add,setState:setState,claim:claim,claimed:claimed,count:count}}
+var seeds={
+ pc:function(){return[
+  {id:"p1",t:"Wi-Fi thermostat, installed",d:"Parts and labor for a flat price, with a 10-minute walkthrough.",type:"flat",val:149,aud:"club",day0:-5,days:26,st:"live"},
+  {id:"p2",t:"Free duct leak check",d:"We check the main trunk and the first four vents at your next visit.",type:"free",val:0,aud:"priority",day0:-2,days:42,st:"live"},
+  {id:"p3",t:"Upgrade to Priority and save",d:"15% off your first year on the Priority plan.",type:"pct",val:15,aud:"essential",day0:-8,days:21,st:"live"}]},
+ sf:function(){return[
+  {id:"p1",t:"Water heater flush, flat price",d:"Flush, anode check and pressure test in one visit.",type:"flat",val:149,aud:"all",day0:-4,days:24,st:"live"},
+  {id:"p2",t:"Free leak sensor battery check",d:"Add it to your next visit and we test every sensor in the house.",type:"free",val:0,aud:"basic",day0:-1,days:40,st:"live"},
+  {id:"p3",t:"Free water softener check",d:"A thank you for our Plus members. We check salt, valve and hardness.",type:"free",val:0,aud:"plus",day0:-6,days:30,st:"live"}]}};
+var aud={
+ pc:{club:"All Club members",priority:"Priority members",essential:"Essential members"},
+ sf:{all:"All members",basic:"Basic Flow members",plus:"Plus Flow members"}};
+return{make:make,build:build,label:label,endsOn:endsOn,seeds:seeds,aud:aud}})();
+
+(function(){
 var esc=Core.esc,root=document.getElementById("app"),doc=document.documentElement,toast=Core.toast;
 function ic(p,w){return '<svg width="'+(w||20)+'" height="'+(w||20)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'}
 var I={
@@ -387,25 +427,26 @@ function itemName(id){var n="";ITEMS.forEach(function(g){g[1].forEach(function(i
 function allItems(){var a=[];ITEMS.forEach(function(g){g[1].forEach(function(i){a.push(i)})});return a}
 /* ---------- state ---------- */
 var S,tm=[];
+var AUD=PromoLib.aud.pc,PRO=PromoLib.make("pc-demo-promos-v1",PromoLib.seeds.pc),AUDN={club:312,priority:109,essential:203},PTY={pct:"Percent off",flat:"Flat price",free:"Free add-on"};
 function seed(){
  return{tab:"today",owner:true,t:582,
   jobs:[
-   {id:"j1",tech:"t6",s:450,e:555,type:"repair",t:"Furnace capacitor",c:"Kim Residence",z:"wp",plan:"priority",val:285,addr:"Wash Park, Denver"},
+   {id:"j1",tech:"t6",s:450,e:555,type:"repair",t:"Furnace capacitor",c:"Kim Residence",z:"wp",plan:"priority",val:167,addr:"Wash Park, Denver"},
    {id:"j2",tech:"t6",s:570,e:690,type:"tune",t:"Furnace tune-up",c:"Hollis family",z:"lw",plan:"essential",val:129,addr:"Lakewood, Denver area",field:true},
-   {id:"j3",tech:"t6",s:750,e:840,type:"emerg",t:"No heat, igniter",c:"Patel Residence",z:"cp",plan:"none",val:480,addr:"Capitol Hill, Denver"},
+   {id:"j3",tech:"t6",s:750,e:840,type:"emerg",t:"No heat, igniter",c:"Patel Residence",z:"cp",plan:"none",val:219,addr:"Capitol Hill, Denver"},
    {id:"j4",tech:"t6",s:900,e:960,type:"tune",t:"Furnace tune-up",c:"Brooks family",z:"hl",plan:"priority",val:129,addr:"Highlands, Denver"},
    {id:"j5",tech:"t3",s:480,e:570,type:"tune",t:"Furnace tune-up",c:"Nguyen Residence",z:"au",plan:"priority",val:129,addr:"Aurora"},
-   {id:"j6",tech:"t3",s:720,e:795,type:"emerg",t:"No heat",c:"Walsh Residence",z:"ar",plan:"essential",val:420,addr:"Arvada"},
-   {id:"j7",tech:"t3",s:825,e:885,type:"repair",t:"Thermostat rewire",c:"Ortiz Residence",z:"hl",plan:"essential",val:129,addr:"Highlands, Denver"},
+   {id:"j6",tech:"t3",s:720,e:795,type:"emerg",t:"No heat",c:"Walsh Residence",z:"ar",plan:"essential",val:197,addr:"Arvada"},
+   {id:"j7",tech:"t3",s:825,e:885,type:"repair",t:"Thermostat rewire",c:"Ortiz Residence",z:"hl",plan:"essential",val:116,addr:"Highlands, Denver"},
    {id:"j8",tech:"t3",s:930,e:1020,type:"tune",t:"Furnace tune-up",c:"Cole Residence",z:"wp",plan:"essential",val:129,addr:"Wash Park, Denver"},
    {id:"j9",tech:"t8",s:480,e:900,type:"inst",t:"Furnace replacement, 96% two-stage",c:"Reyes Residence",z:"lw",plan:"none",val:4900,addr:"Lakewood, Denver area"},
    {id:"j10",tech:"t4",s:540,e:630,type:"tune",t:"Furnace tune-up",c:"Adams Residence",z:"au",plan:"essential",val:129,addr:"Aurora"},
    {id:"j11",tech:"t4",s:660,e:750,type:"tune",t:"Furnace tune-up",c:"Bell family",z:"au",plan:"priority",val:129,addr:"Aurora"},
    {id:"j12",tech:"t4",s:840,e:960,type:"tune",t:"Furnace tune-up",c:"Grant Residence",z:"cp",plan:"essential",val:129,addr:"Capitol Hill, Denver"}],
   q:[
-   {id:"q1",t:"No heat",c:"Chen Residence",z:"wp",plan:"priority",sev:"emerg",at:570,src:"ProComfort Home app",note:"Furnace clicks, then stops. Two young kids at home.",val:420},
-   {id:"q2",t:"Water near the furnace",c:"Alvarez family",z:"lw",plan:"essential",sev:"urgent",at:545,src:"Phone",note:"Small puddle by the coil. Drain may be clogged.",val:159},
-   {id:"q3",t:"Thermostat blank",c:"Morgan Ellis",z:"hl",plan:"priority",sev:"std",at:480,src:"ProComfort Home app",note:"Display is blank since last night.",val:129}],
+   {id:"q1",t:"No heat",c:"Chen Residence",z:"wp",plan:"priority",sev:"emerg",at:570,src:"ProComfort Home app",note:"Furnace clicks, then stops. Two young kids at home.",val:186},
+   {id:"q2",t:"Water near the furnace",c:"Alvarez family",z:"lw",plan:"essential",sev:"urgent",at:545,src:"Phone",note:"Small puddle by the coil. Drain may be clogged.",val:143},
+   {id:"q3",t:"Thermostat blank",c:"Sato Residence",z:"hl",plan:"priority",sev:"std",at:480,src:"ProComfort Home app",note:"Display is blank since last night.",val:110}],
   nj:13,spawned:false,asg:{},
   oc:[0,0,0,0,0],
   qleads:["l3","l2","l1"],lead:"l3",qd:{},won:0,
@@ -481,7 +522,7 @@ function assignSheet(){var a=S.sel,q=a.q,rows=T.map(function(tc){var blocked=q.s
  Core.sheet(h)}
 /* ---------- quotes ---------- */
 var LEADS={
- l1:{id:"l1",n:"Morgan Ellis",z:"hl",plan:"priority",kind:"furnace",age:12,life:18,eff:78,base:1180,sf:"1,850 sq ft",why:"The tune-up report flagged the furnace for replacement planning."},
+ l1:{id:"l1",n:"Lindqvist family",z:"hl",plan:"priority",kind:"furnace",age:12,life:18,eff:78,base:1180,sf:"1,850 sq ft",why:"The tune-up report flagged the furnace for replacement planning."},
  l2:{id:"l2",n:"Hollis family",z:"lw",plan:"essential",kind:"ac",age:16,life:15,eff:9,base:520,sf:"2,300 sq ft",why:"The AC is past its expected life. They want a price before spring."},
  l3:{id:"l3",n:"Patel Residence",z:"cp",plan:"none",kind:"furnace",age:22,life:18,eff:65,base:1350,sf:"1,600 sq ft",why:"No-heat call at 12:30 today. A repair is possible, but is it worth it?",repair:{t:"Control board and igniter",p:640}},
  l4:{id:"l4",n:"Brooks family",z:"hl",plan:"priority",kind:"furnace",age:17,life:18,eff:78,base:1240,sf:"2,050 sq ft",why:"One year from the end of its expected life. Good time to plan."},
@@ -553,14 +594,35 @@ function campHTML(){var c=campCalc(),cp=S.camp,left=cp.got,h="",nm=nextMon();
  return h}
 var RN=[["r1","Okafor family","essential",6,"high","Skipped the fall tune-up"],["r2","Lindqvist family","priority",9,"low","Both visits done"],["r3","Mendez Residence","essential",12,"med","Unpaid invoice, 9 days"],["r4","Baker family","essential",15,"high","No visit this year"],["r5","Singh Residence","priority",19,"low","Both visits done"],["r6","Tran-Wells family","essential",24,"med","Asked about price twice"]];
 function rnHTML(){return RN.map(function(r){var d=addD(r[3]),n=S.nud[r[0]];return'<div class="rr"><div class="grow"><b>'+r[1]+'</b><small>Renews '+MON[d.getMonth()]+" "+d.getDate()+' &middot; '+r[5]+'</small></div>'+chip(r[4]==="high"?"At risk":r[4]==="med"?"Watch":"Steady",r[4]==="high"?"bad":r[4]==="med"?"warn":"ok")+(n?'<button class="btn s done">Sent</button>':'<button class="btn s" data-a="nudge" data-id="'+r[0]+'">Nudge</button>')+'</div>'}).join("")}
+function pStat(p){return p.st==="ended"||p.day0+p.days<=0?["Ended",""]:p.st==="paused"?["Paused","warn"]:["Live","ok"]}
+function pTile(){var o=PRO.load(),live=o.promos.filter(PRO.open).length,cl=PRO.count(o);
+ var rows=o.promos.slice().reverse().map(function(p){var n=(o.claims[p.id]||[]).length,st=pStat(p);
+  return'<div class="rr"><div class="grow"><b>'+esc(p.t)+'</b><small>'+esc(PromoLib.label(p))+' &middot; '+AUD[p.aud]+' &middot; until '+PromoLib.endsOn(p)+' &middot; '+n+(n===1?" claim":" claims")+'</small></div>'+chip(st[0],st[1])+'<button class="btn s" data-a="pdet" data-id="'+p.id+'">Open</button></div>'}).join("");
+ return tile("Promotions",live+" live, "+cl+(cl===1?" claim":" claims")+". Offers show in ProComfort Home for matching members.",'<div class="list" id="prl">'+(rows||'<div class="sm">No promos yet.</div>')+'</div><div class="acts"><button class="btn p s" data-a="pnew">'+ic(I.plus,14)+' New promo</button></div>')}
+function pDet(id){var o=PRO.load(),p=o.promos.filter(function(x){return x.id===id})[0];if(!p)return;var cl=o.claims[id]||[],st=pStat(p);
+ Core.sheet('<h3>'+esc(p.t)+'</h3><div class="sub">'+esc(p.d)+'</div><div class="chips" style="margin-bottom:10px">'+chip(PromoLib.label(p),"acc")+chip(st[0],st[1])+chip("Until "+PromoLib.endsOn(p))+'</div>'
+  +kv("Audience",AUD[p.aud])+kv("Reaches",AUDN[p.aud]+" members")+kv("Claims",cl.length)
+  +(cl.length?'<div class="list" style="margin-top:8px">'+cl.map(function(c){return'<div class="rr"><div class="grow"><b>'+esc(c.n)+'</b><small>'+esc(c.a)+' &middot; '+esc(c.id)+'</small></div>'+chip(PL[c.plan]||"Member","acc")+'</div>'}).join("")+'</div>':'<div class="sm" style="margin-top:8px">No claims yet. Members see it the moment it is live.</div>')
+  +'<div class="acts">'+(st[0]==="Ended"?"":'<button class="btn" data-a="pset" data-id="'+id+'" data-v="'+(p.st==="paused"?"live":"paused")+'">'+(p.st==="paused"?"Resume":"Pause")+'</button><button class="btn" data-a="pset" data-id="'+id+'" data-v="ended">End promo</button>')+'<button class="btn p" data-a="close">Close</button></div>')}
+function npCard(){var n=S.np,p={t:n.t||"Your promo title",d:n.d||"A short line that tells members what they get.",type:n.type,val:+n.val||0,aud:n.aud,day0:0,days:n.days};
+ return'<div class="glass tile" style="margin:0"><div class="hrow"><h3 class="grow">'+esc(p.t)+'</h3>'+chip(esc(PromoLib.label(p)),"acc")+'</div><div class="sm">'+esc(p.d)+'</div><div class="sm" style="margin-top:6px;opacity:.85">Until '+PromoLib.endsOn(p)+' &middot; '+AUD[p.aud]+'</div></div>'}
+function pNew(){var n=S.np;
+ Core.sheet('<h3>New promo</h3><div class="sub">It shows on the home screen of every matching member in ProComfort Home.</div>'
+  +'<label class="fld"><span>Title</span><input data-i="npt" value="'+esc(n.t)+'" placeholder="Furnace safety check" maxlength="48"></label>'
+  +'<label class="fld"><span>Short description</span><input data-i="npd" value="'+esc(n.d)+'" placeholder="What the member gets" maxlength="110"></label>'
+  +'<div class="sm" style="margin:2px 0 6px">Offer</div><div class="seg">'+["pct","flat","free"].map(function(t){return'<button class="'+(n.type===t?"on":"")+'" data-a="pntype" data-v="'+t+'">'+PTY[t]+'</button>'}).join("")+'</div>'
+  +(n.type==="free"?"":'<label class="fld" style="margin-top:10px"><span>'+(n.type==="pct"?"Percent off":"Price in dollars")+'</span><input data-i="npv" inputmode="numeric" value="'+esc(n.val)+'"></label>')
+  +'<div class="sm" style="margin:12px 0 6px">Who sees it</div><div class="opt">'+["club","priority","essential"].map(function(a){return'<button class="'+(n.aud===a?"on":"")+'" data-a="pnaud" data-v="'+a+'"><span class="grow"><b>'+AUD[a]+'</b><small>'+AUDN[a]+' members</small></span></button>'}).join("")+'</div>'
+  +'<div class="sm" style="margin:2px 0 6px">Runs for</div><div class="seg">'+[7,14,30,60].map(function(d){return'<button class="'+(n.days===d?"on":"")+'" data-a="pndays" data-v="'+d+'">'+d+' days</button>'}).join("")+'</div>'
+  +'<div class="sm" style="margin:14px 0 6px">Preview in the member app</div><div id="npv">'+npCard()+'</div><div class="acts"><button class="btn p" data-a="pngo">Publish promo</button></div>')}
 function vClub(){
  var ks=kpi("Members",numEl(312),"203 Essential, 109 Priority")+(S.owner?kpi("Yearly plan revenue",numEl(69868,"$"),"About $5.8k a month","ok"):kpi("Visits due this month",numEl(58),"Spread across four trucks"))+kpi("Renewal rate",numEl(91,"","%"),"Goal 90%","ok")+kpi("Fall tune-ups done",numEl(87,"","%"),MISS+" members still waiting","warn");
  var rd=Object.keys(LEADS).map(function(k){return LEADS[k]}).filter(function(l){return l.plan!=="none"}).sort(function(a,b){return b.age/b.life-a.age/a.life}).slice(0,4);
  var radar=tile("Replacement radar","Club members whose equipment is near the end of its life",rd.map(function(l){var p=l.age/l.life;return'<div class="rr"><div class="grow"><b>'+esc(l.n)+'</b><small>'+(l.kind==="furnace"?"Furnace":"AC")+', '+l.age+' of '+l.life+' years</small><div class="gau '+(p>=1?"bad":p>=.8?"warn":"ok")+'"><i style="width:'+Math.min(100,p*100)+'%"></i></div></div><button class="btn s" data-a="qradar" data-id="'+l.id+'">Create quote</button></div>'}).join(""));
- var camp=tile("Fall tune-up catch-up","Fill the open slots without crowding out emergencies",'<div id="camp">'+campHTML()+'</div>');
+ var prm=pTile(),camp=tile("Fall tune-up catch-up","Fill the open slots without crowding out emergencies",'<div id="camp">'+campHTML()+'</div>');
  var ren=tile("Renewals, next 30 days","Reach out before the plan lapses",'<div class="list" id="rnl">'+rnHTML()+'</div><div class="acts"><button class="btn s" data-a="nudgeall">'+ic(I.chat,14)+' Nudge everyone at risk</button></div>');
  var pr=109/312*251.3,plans=tile("Plans","Who is on what",'<div class="donut"><svg viewBox="0 0 100 100" width="104" height="104" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(var(--ice),.55)" stroke-width="13"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--acc)" stroke-width="13" stroke-dasharray="'+pr.toFixed(1)+' 251.3" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" fill="#fff" font-family="var(--fd)" font-weight="700" font-size="20">312</text></svg><div class="grow">'+kv("Priority, $289 a year","109")+kv("Essential, $189 a year","203")+kv("Added this month","+14")+'</div></div>');
- return'<div class="ttl"><div class="grow"><div class="eyebrow">ProComfort Club</div><h1>Keep members, fill the calendar</h1></div></div><div class="kpis">'+ks+'</div><div class="grid two"><div class="col">'+camp+radar+'</div><div class="col">'+ren+plans+'</div></div>'}
+ return'<div class="ttl"><div class="grow"><div class="eyebrow">ProComfort Club</div><h1>Keep members, fill the calendar</h1></div></div><div class="kpis">'+ks+'</div><div class="grid two"><div class="col">'+camp+prm+radar+'</div><div class="col">'+ren+plans+'</div></div>'}
 function campRun(){var c=campCalc();if(!S.camp.sent||S.camp.got>=c.fit)return;tm.push(setTimeout(function(){S.camp.got++;var el=document.getElementById("camp");if(el)el.innerHTML=campHTML();if(S.camp.got>=campCalc().fit)toast("All "+S.camp.got+" replies are booked into slots.");else campRun()},Core.fx()==="penuh"?600:250))}
 /* ---------- field ---------- */
 function fJob(){return S.jobs.filter(function(j){return j.field})[0]}
@@ -643,6 +705,13 @@ Core.on(function(a,el){var id=el.getAttribute("data-id"),v=el.getAttribute("data
  case"csend":S.camp.sent=true;S.camp.got=0;document.getElementById("camp").innerHTML=campHTML();toast("Invites sent to "+MISS+" members by text and email.");campRun();break;
  case"nudge":S.nud[id]=1;document.getElementById("rnl").innerHTML=rnHTML();toast("Reminder sent.");break;
  case"nudgeall":var cn=0;RN.forEach(function(r){if(r[4]!=="low"&&!S.nud[r[0]]){S.nud[r[0]]=1;cn++}});document.getElementById("rnl").innerHTML=rnHTML();toast(cn?cn+" reminders sent.":"Everyone at risk was already nudged.");break;
+ case"pnew":S.np={t:"",d:"",type:"flat",val:"149",aud:"club",days:14};pNew();break;
+ case"pntype":S.np.type=v;S.np.val=v==="flat"?"149":v==="pct"?"15":"";pNew();break;
+ case"pnaud":S.np.aud=v;pNew();break;
+ case"pndays":S.np.days=+v;pNew();break;
+ case"pngo":var rb=PromoLib.build(S.np);if(rb.err){toast(rb.err);break}PRO.add(rb.p);Core.closeSheet();render();toast("Published. "+AUDN[rb.p.aud]+" members can see it now.");break;
+ case"pdet":pDet(id);break;
+ case"pset":PRO.setState(id,v);Core.closeSheet();render();toast(v==="ended"?"Promo ended.":v==="paused"?"Promo paused. Members no longer see it.":"Promo is live again.");break;
  /* field */
  case"fst":var cur=S.f.st[id];if(cur===v)delete S.f.st[id];else S.f.st[id]=v;render();break;
  case"flog":S.f.lg[id]=1;render();break;
@@ -652,9 +721,9 @@ Core.on(function(a,el){var id=el.getAttribute("data-id"),v=el.getAttribute("data
  case"fsend":S.f.sent=1;render();tm.push(setTimeout(function(){S.f.sent=2;var e=document.getElementById("ffind");if(e)e.innerHTML=fFindHTML();toast(fJob().c+" approved the work (sample).")},2600));break;
  case"ffin":if(fCount().n===21)repSheet();break;
  case"frep":var jf=fJob();jf.fin=true;jf.e=Math.min(jf.e,Math.round(S.t));S.f.fin=true;S.f.sc=fHealth();Core.closeSheet();sig=sigOf();render();window.scrollTo(0,0);toast("Report sent to "+first(jf.c)+" with 6 photos.");break;
- case"reset":var t0=S.tab,ow=S.owner;init();S.tab=t0;S.owner=ow;sig=sigOf();render();toast("The day is back at 9:42 AM.");break;
+ case"reset":var t0=S.tab,ow=S.owner;PRO.reset();init();S.tab=t0;S.owner=ow;sig=sigOf();render();toast("The day is back at 9:42 AM.");break;
  }});
-Core.onInput(function(a,el){if(a==="disc"){var l=LEADS[S.lead],d=qd(l.id);if(d.st==="sent"||d.st==="viewed"||d.st==="won"){toast("Recall the quote first to change it.");el.value=d.disc;return}d.disc=+el.value;var t=document.getElementById("dtx");if(t)t.textContent=d.disc+"%";document.getElementById("qsum").innerHTML=qSum(l)}});
+Core.onInput(function(a,el){if(a==="npt"||a==="npd"||a==="npv"){S.np[a==="npt"?"t":a==="npd"?"d":"val"]=el.value;var pv=document.getElementById("npv");if(pv&&el.id!=="npv")pv.innerHTML=npCard();return}if(a==="disc"){var l=LEADS[S.lead],d=qd(l.id);if(d.st==="sent"||d.st==="viewed"||d.st==="won"){toast("Recall the quote first to change it.");el.value=d.disc;return}d.disc=+el.value;var t=document.getElementById("dtx");if(t)t.textContent=d.disc+"%";document.getElementById("qsum").innerHTML=qSum(l)}});
 document.addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target&&e.target.getAttribute&&e.target.getAttribute("role")==="button"&&e.target.hasAttribute("data-a")){e.preventDefault();e.target.click()}});
 /* ---------- simulation: the clock runs faster than real life ---------- */
 var iv=null,last=0,sig="";
@@ -665,7 +734,7 @@ function tick(){var now=Date.now(),dt=last?Math.min(2,(now-last)/1000):.25;last=
  S.jobs.forEach(function(j){var e=document.getElementById("jp-"+j.id);if(e)e.style.width=((j.field&&S.t>j.e?1:prog(j))*100).toFixed(1)+"%"});
  S.q.forEach(function(q){var t=document.getElementById("qs-"+q.id);if(t)t.textContent=slaTxt(q);var g=document.getElementById("qg-"+q.id);if(g){var l=slaLeft(q);g.className="gau "+(l<0?"bad":l<25?"warn":"ok");g.firstChild.style.width=(Math.max(0,Math.min(1,l/slaOf(q)))*100).toFixed(1)+"%"}});
  var os=document.getElementById("onsite");if(os)os.textContent=dur(Math.max(0,S.t-fJob().s));
- if(!S.spawned&&S.t>=592){S.spawned=true;S.q.push({id:"q4",t:"No heat",c:"Foster Residence",z:"ar",plan:"none",sev:"emerg",at:Math.round(S.t),src:"Phone",note:"The furnace will not start. The house is at 58°F.",val:420});toast("New call: no heat, Foster Residence, Arvada.")}
+ if(!S.spawned&&S.t>=592){S.spawned=true;S.q.push({id:"q4",t:"No heat",c:"Foster Residence",z:"ar",plan:"none",sev:"emerg",at:Math.round(S.t),src:"Phone",note:"The furnace will not start. The house is at 58°F.",val:219});toast("New call: no heat, Foster Residence, Arvada.")}
  var ns=sigOf();if(ns!==sig){sig=ns;if(S.tab==="today"||S.tab==="field")render()}}
 function motion(){clearInterval(iv);last=0;iv=setInterval(tick,Core.fx()==="penuh"?250:1000)}
 /* ---------- opening, update capsule, sweep ---------- */
@@ -703,6 +772,7 @@ function sweepPaint(g,W,H,cv,p,t){if(cv<=0)return;var x0=p<.5?0:W*(1-cv),x1=p<.5
  for(var i=0;i<34;i++){var y=(i*53.7)%H,sp=.6+((i*13)%7)/7,len=W*(.18+((i*11)%5)/12),xx=((t*W*sp*1.3)+i*97)%(W+len)-len;g.strokeStyle="rgba("+(i%3?"159,216,232":"255,214,170")+","+(.16+.2*((i*5)%4)/4)+")";g.lineWidth=1.4+(i%3);g.lineCap="round";g.beginPath();g.moveTo(xx,y);g.bezierCurveTo(xx+len*.4,y-8,xx+len*.7,y+8,xx+len,y);g.stroke()}
  var fr=Math.min(W,H)*.2,rot=t*14;g.globalAlpha=.9*Math.min(1,cv*1.6);fan(g,W/2,H*.42,fr,rot,5,"rgba(159,180,198,.55)","rgba(217,138,88,.85)");g.strokeStyle="rgba(217,138,88,.8)";g.lineWidth=3;g.beginPath();g.arc(W/2,H*.42,fr*1.1,0,6.2832);g.stroke();g.restore()}
 init();sig=sigOf();motion();render();
+PRO.watch(function(){if(S&&S.tab==="club"&&!Core.sheetOpen())render()});
 Core.boot({intro:{paint:introPaint,label:"ProComfort Pro",dur:2800},capsule:{label:"A new version is ready. Tap to spin it up.",paint:capPaint,sweep:{paint:sweepPaint,msg:"SPINNING UP THE NEW VERSION",bg:"#16384d",dur:2600},refresh:function(){var t=S.tab,o=S.owner;init();S.tab=t;S.owner=o;sig=sigOf();motion();render()}},bottomOffset:96});
 })();
 </script></body></html>
